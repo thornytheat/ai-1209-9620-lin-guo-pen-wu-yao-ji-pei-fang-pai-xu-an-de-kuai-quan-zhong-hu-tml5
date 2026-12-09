@@ -1,0 +1,25 @@
+{
+  "active_rule_version": "rule-v1",
+  "cutoff_epoch_s": 1765200000,
+  "micro_batch_size": 4,
+  "variance_floor": 1e-9,
+  "sentinel_values": [-999.0, -9999.0, -32768.0],
+  "inactive_statuses": ["fallow", "buffer_zone", "padded", "sensor_offline"],
+  "drift_wind_threshold_mps": 6.5,
+  "drift_penalty_temperature": 1.25,
+  "gradient_clip_l2": 2.5,
+  "weight_decay": 0.02,
+  "learning_rate": 0.15,
+  "default_formulations": [
+    "copper_hydroxide_wg",
+    "spinosad_sc",
+    "abamectin_ec",
+    "potassium_phosphite_sl"
+  ],
+  "feature_keys": [
+    "canopy_lai",
+    "leaf_wetness_pct",
+    "relative_humidity_pct",
+    "pest_pressure_idx"
+  ]
+}

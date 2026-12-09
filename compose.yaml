@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    ports:
+      - "18379:8000"
+    environment:
+      ORCHARD_DB_PATH: /tmp/orchard_spray_rank.sqlite3
+      ORCHARD_CONFIG_PATH: /app/config/defaults.json
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
