@@ -128,6 +128,33 @@ class AgronomyWalCkptService:
             (event_type, target_id, detail, lock_rev, gen_id, ts),
         )
 
+    def record_audit_event(
+        self,
+        event_type: str,
+        target_id: str,
+        detail: Dict[str, object],
+        epoch_s: Optional[int] = None,
+    ) -> Dict[str, object]:
+        """Persist a screening/operational evidence event without touching shard state.
+
+        Screening decisions (whole-zone blocks, extreme trims, individual stale
+        rejections) are recorded here so the basis is auditable in the ledger,
+        while blocked parcels never create ``shard_journal`` rows.
+        """
+        head = self.get_head_state()
+        ts = int(epoch_s if epoch_s is not None else head.updated_epoch_s or time.time())
+        detail_json = json.dumps(detail, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        self._conn.execute(
+            "INSERT INTO audit_events (event_type, target_id, detail, lock_rev, generation_id, created_epoch_s) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (event_type, target_id, detail_json, head.lock_rev, head.generation_id, ts),
+        )
+        row = self._conn.execute("SELECT last_insert_rowid() AS event_id").fetchone()
+        return {
+            "event_id": int(row["event_id"]), "event_type": event_type, "target_id": target_id,
+            "lock_rev": head.lock_rev, "generation_id": head.generation_id, "created_epoch_s": ts,
+        }
+
     def initialize_ledger(
         self, rule_version: str, initial_weights: FormulationWeights,
         empty_digest: ParcelShardDigest, epoch_s: Optional[int] = None,
@@ -441,4 +468,18 @@ class AgronomyWalCkptService:
             "SELECT event_type, target_id, detail, lock_rev, generation_id, created_epoch_s FROM audit_events ORDER BY event_id DESC LIMIT ?",
             (limit,),
         ).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_shard_journal(self, status: Optional[str] = None) -> List[Dict[str, object]]:
+        """List shard journal rows (optionally filtered by status) in commit order."""
+        sql = (
+            "SELECT shard_id, idempotency_key, rule_version, generation_id, status, "
+            "lock_rev, committed_epoch_s FROM shard_journal"
+        )
+        params: Tuple[object, ...] = ()
+        if status is not None:
+            sql += " WHERE status = ?"
+            params = (status,)
+        sql += " ORDER BY lock_rev ASC, shard_id ASC"
+        rows = self._conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]

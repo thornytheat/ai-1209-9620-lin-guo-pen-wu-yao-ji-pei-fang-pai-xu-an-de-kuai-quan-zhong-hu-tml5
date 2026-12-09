@@ -1,19 +1,51 @@
-"""Wind-drift anomaly gate, outlier attenuation, and stale rule-version fence."""
+"""Wind-drift anomaly gate, outlier attenuation, stale rule-version fencing,
+and deterministic per-zone (片区) whole-block / trim-extremes screening."""
 
 from .contracts import (
+    DISPOSITION_BLOCKED_ZONE,
+    DISPOSITION_REJECTED_FUTURE,
+    DISPOSITION_REJECTED_INACTIVE,
+    DISPOSITION_REJECTED_INVALID,
+    DISPOSITION_REJECTED_STALE,
+    DISPOSITION_RETAINED,
+    DISPOSITION_TRIMMED_EXTREME,
+    ZONE_DECISION_ACCEPT_ALL,
+    ZONE_DECISIONS,
+    ZONE_DECISION_BLOCK_ZONE,
+    ZONE_DECISION_TRIM_EXTREMES,
     DriftGuardPolicy,
     DriftVerdict,
     FutureWindowLeakError,
     GuardReport,
     StaleRuleVersionError,
+    ZoneScreenBatchReport,
+    ZoneScreenPolicy,
+    ZoneParcelVerdict,
+    ZoneScreenReport,
 )
-from .service import DriftNozzleGuardService
+from .service import DriftNozzleGuardService, ZoneScreenSession
 
 __all__ = [
+    "DISPOSITION_BLOCKED_ZONE",
+    "DISPOSITION_REJECTED_FUTURE",
+    "DISPOSITION_REJECTED_INACTIVE",
+    "DISPOSITION_REJECTED_INVALID",
+    "DISPOSITION_REJECTED_STALE",
+    "DISPOSITION_RETAINED",
+    "DISPOSITION_TRIMMED_EXTREME",
     "DriftGuardPolicy",
     "DriftNozzleGuardService",
     "DriftVerdict",
     "FutureWindowLeakError",
     "GuardReport",
     "StaleRuleVersionError",
+    "ZONE_DECISIONS",
+    "ZONE_DECISION_ACCEPT_ALL",
+    "ZONE_DECISION_BLOCK_ZONE",
+    "ZONE_DECISION_TRIM_EXTREMES",
+    "ZoneScreenBatchReport",
+    "ZoneScreenPolicy",
+    "ZoneParcelVerdict",
+    "ZoneScreenReport",
+    "ZoneScreenSession",
 ]

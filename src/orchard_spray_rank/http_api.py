@@ -24,6 +24,8 @@ ROUTE_TABLE: Tuple[Dict[str, str], ...] = (
     {"method": "POST", "path": "/api/v1/rank/commit", "summary": "Commit masked parcel shard"},
     {"method": "POST", "path": "/api/v1/rank/retract", "summary": "Retract late parcel shard"},
     {"method": "POST", "path": "/api/v1/rules/rollback", "summary": "Rollback rule version"},
+    {"method": "POST", "path": "/api/v1/zones/screen", "summary": "Screen zones for stale plots and coordinated wind drift (no ledger write)"},
+    {"method": "POST", "path": "/api/v1/zones/commit-screen", "summary": "Screen zones and commit only retained parcels with evidence"},
 )
 
 
@@ -32,6 +34,20 @@ class SprayRankRouter:
 
     def __init__(self, coordinator: OrchardSprayCoordinator) -> None:
         self.coordinator = coordinator
+
+    @staticmethod
+    def _parse_zone_observations(payload: Dict[str, Any]) -> list[ParcelObservation]:
+        """Parse observations from the common manifest shapes/key names."""
+        for key in ("observations", "parcels", "records", "items"):
+            raw_obs = payload.get(key)
+            if isinstance(raw_obs, list) and raw_obs:
+                return [ParcelObservation.from_dict(item) for item in raw_obs]
+        zones = payload.get("zones")
+        if isinstance(zones, dict) and zones:
+            raw_items = [item for zone_items in zones.values() if isinstance(zone_items, list) for item in zone_items]
+            if raw_items:
+                return [ParcelObservation.from_dict(item) for item in raw_items]
+        raise ValueError("zone screening payload requires a non-empty 'observations' list")
 
     def dispatch(self, method: str, raw_path: str, body: Optional[Dict[str, Any]] = None) -> Tuple[int, Dict[str, Any]]:
         """Route an HTTP method + path + JSON payload to a status code and JSON body."""
@@ -54,10 +70,44 @@ class SprayRankRouter:
                     return HTTPStatus.BAD_REQUEST, {"error": "observations must be a non-empty list"}
                 observations = [ParcelObservation.from_dict(item) for item in raw_obs]
                 cutoff = int(payload["cutoff_epoch_s"]) if "cutoff_epoch_s" in payload else None
+                if bool(payload.get("zone_screen", False)):
+                    # Tolerant zone screening entry: stale/expired plots are
+                    # rejected individually, zone drift decides block vs trim,
+                    # and only retained parcels reach the ledger.
+                    expected_rev = payload.get("expected_lock_rev")
+                    lock_rev = self.coordinator.head_state().lock_rev if expected_rev is None else int(expected_rev)
+                    return HTTPStatus.OK, self.coordinator.commit_zone_screen(
+                        observations, str(payload.get("shard_id", "zone-screen-commit")),
+                        str(payload.get("idempotency_key", "zone-screen-commit-key")),
+                        lock_rev, cutoff,
+                    )
                 return HTTPStatus.OK, self.coordinator.commit_parcels(
                     observations, str(payload["shard_id"]), str(payload["idempotency_key"]),
                     int(payload["expected_lock_rev"]), cutoff,
                 )
+            if verb == "POST" and path == "/api/v1/zones/screen":
+                observations = self._parse_zone_observations(payload)
+                cutoff = int(payload["cutoff_epoch_s"]) if "cutoff_epoch_s" in payload else None
+                report = self.coordinator.screen_zone_report(observations, cutoff)
+                return HTTPStatus.OK, report.to_dict()
+            if verb == "POST" and path == "/api/v1/zones/commit-screen":
+                cutoff = int(payload["cutoff_epoch_s"]) if "cutoff_epoch_s" in payload else None
+                batches = payload.get("batches")
+                expected_rev = payload.get("expected_lock_rev")
+                lock_rev = self.coordinator.head_state().lock_rev if expected_rev is None else int(expected_rev)
+                shard_id = str(payload.get("shard_id", "zone-screen-api"))
+                idem_key = str(payload.get("idempotency_key", "zone-screen-api-key"))
+                if isinstance(batches, list) and batches and all(isinstance(batch, list) for batch in batches):
+                    parts = [[ParcelObservation.from_dict(item) for item in batch] for batch in batches]
+                    result = self.coordinator.commit_zone_screen_parts(
+                        parts, shard_id, idem_key, lock_rev, cutoff,
+                    )
+                else:
+                    observations = self._parse_zone_observations(payload)
+                    result = self.coordinator.commit_zone_screen(
+                        observations, shard_id, idem_key, lock_rev, cutoff,
+                    )
+                return HTTPStatus.OK, result
             if verb == "POST" and path == "/api/v1/rank/retract":
                 return HTTPStatus.OK, self.coordinator.retract_parcel_shard(
                     str(payload["shard_id"]), int(payload["expected_lock_rev"]),

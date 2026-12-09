@@ -14,4 +14,16 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
 PYTHONPATH=src python3 -m pytest -q
 ```
 
-请优先使用仓库自带的 CLI 子命令（如 `demo`/`run`、`bench`、`fuzz`/`fault-replay`）进行终端探测、压测与对抗验证；启动服务时直接沿用 README 里的本地命令，去掉 `docker compose exec -T app`。
+请优先使用仓库自带的 CLI 子命令（如 `demo`/`run`、`bench`、`fuzz`/`fault-replay`、`screen`/`zone-screen`）进行终端探测、压测与对抗验证；启动服务时直接沿用 README 里的本地命令，去掉 `docker compose exec -T app`。
+
+片区筛查可直接运行内置验收场景（三种判定 archetype、过期地块只拒绝自身、拆批/乱序/会话一致性、耗时与内存）：
+
+```sh
+PYTHONPATH=src python3 -m orchard_spray_rank.cli screen
+```
+
+对台账 JSON 清单做筛查并只提交保留地块：
+
+```sh
+PYTHONPATH=src python3 -m orchard_spray_rank.cli screen --input /path/zone_request.json --commit --db-path /path/ledger.sqlite3
+```
